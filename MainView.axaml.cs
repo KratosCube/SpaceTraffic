@@ -1,5 +1,7 @@
 
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
@@ -46,6 +48,23 @@ public partial class MainView : UserControl
     {
         DrawingPanel panel = new DrawingPanel(scenario);
         DrawingHost.Content = panel;
+
+        Focusable = true;
+        Loaded += (_, _) => Focus();
+
+        // Ovládání heatmapy klávesou M
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.M)
+            {
+                bool visible = panel.ToggleHeatMap();
+
+                HeatMapLegend.IsVisible = visible;
+
+                e.Handled = true;
+            }
+        }, RoutingStrategies.Tunnel);
+
 
         // Vytvoříme prázdnou historii pro každou planetu
         foreach (Planet planet in panel.GetPlanets())

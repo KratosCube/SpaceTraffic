@@ -42,6 +42,9 @@ public partial class DrawingPanel : UserControl
 
     private readonly Simulation simulation;
 
+    private HeatMap heatMap;
+    private bool showHeatMap = false;
+
     // Vybraná planeta nebo měsíc (null = nic není vybráno)
     private Planet? selectedPlanet;
 
@@ -55,7 +58,7 @@ public partial class DrawingPanel : UserControl
     // Událost po dokončení simulačního dne
     public event Action<DateTime>? SimulationDayCompleted;
 
-    
+
 
     // Aktuální datum simulace
     public DateTime CurrentDate => simulation.CurrentDate;
@@ -99,6 +102,13 @@ public partial class DrawingPanel : UserControl
 
         // Vytvoření instance simulace
         simulation = new Simulation(planets, ships, destanations);
+        // Zjistíme rozsah vesmírné soustavy
+        double maxDistance = planets.Max(p => GetMaxOrbitDistance(p));
+        heatMap = new HeatMap(Math.Max(maxDistance, 1));
+
+        // Napojíme heatmapu na simulaci
+        simulation.ShipDeparted += heatMap.RecordDeparture;
+        simulation.ShipMoved += heatMap.RecordMovement;
 
         simulation.SimulationDayCompleted += date =>
         {
@@ -120,7 +130,7 @@ public partial class DrawingPanel : UserControl
             // Provedení simulace pro zbývající počet dní
             simulation.Update(daysToSimulate);
 
-         
+
         };
 
         simulationTimer.Start();
@@ -155,6 +165,14 @@ public partial class DrawingPanel : UserControl
             context.PushTransform(Matrix.CreateTranslation(Bounds.Width * 0.5, Bounds.Height * 0.5))
         )
         {
+            if (showHeatMap)
+            {
+                using (context.PushOpacity(0.5))
+                {
+                    DrawHeatMap(context);
+                }
+
+            }
             // Vykreslení všech vesmírných těles a jejich oběžných drah
             foreach (var planet in planets)
             {
@@ -172,7 +190,7 @@ public partial class DrawingPanel : UserControl
             }
         }
 
-        // Vykreslení aktuálního simulačního data v levém horním rohu okna
+                // Vykreslení aktuálního simulačního data v levém horním rohu okna
         DrawDate(context);
     }
     // Vykreslení uražené a plánované trajektorie
@@ -256,6 +274,61 @@ public partial class DrawingPanel : UserControl
                 etaText.Height
             ));
         }
+    }
+
+    private void DrawHeatMap(DrawingContext context)
+    {
+        double cellSize = heatMap.CellSize * scale;
+
+        for (int x = 0; x < HeatMap.Size; x++)
+        {
+            for (int y = 0; y < HeatMap.Size; y++)
+            {
+                int count = heatMap.Counts[x, y];
+
+                // Prázdná políčka nevykreslujeme
+                if (count == 0)
+                    continue;
+
+                double screenX =
+                    (x * heatMap.CellSize - heatMap.Radius) * scale;
+
+                double screenY =
+                    (y * heatMap.CellSize - heatMap.Radius) * scale;
+
+                Rect cell = new Rect(
+                    screenX,
+                    screenY,
+                    cellSize,
+                    cellSize
+                );
+
+                    context.FillRectangle(GetHeatMapColor(count), cell);
+            }
+        }
+    }
+
+    public bool ToggleHeatMap()
+    {
+        showHeatMap = !showHeatMap;
+
+        InvalidateVisual();
+
+        return showHeatMap;
+    }
+
+    private IBrush GetHeatMapColor(int count)
+    {
+        if (count < 5)
+            return Brushes.DarkSlateBlue;
+
+        if (count < 15)
+            return Brushes.Teal;
+
+        if (count < 30)
+            return Brushes.DarkGoldenrod;
+
+        return Brushes.Firebrick;
     }
     public List<Ship> GetDockedShips(Planet planet)
     {

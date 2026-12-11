@@ -17,7 +17,9 @@ namespace SpaceTraffic.Simulations
         public event Action<DateTime>? SimulationDayCompleted;
         public DateTime CurrentDate { get; private set; } = new DateTime(2126, 9, 21);
         private double daysAccumulated = 0.0;
+        public event Action<Point>? ShipDeparted;
 
+        public event Action<Point, Point>? ShipMoved;
         public Simulation(
             List<Planet> planets,
             List<Ship> ships,
@@ -275,6 +277,7 @@ namespace SpaceTraffic.Simulations
             ship.DockedAt = null;
             ship.State = "Flying";
 
+            ShipDeparted?.Invoke(ship.Position);
             // První krok pohybu
             MoveShip(ship);
 
@@ -317,9 +320,7 @@ namespace SpaceTraffic.Simulations
                 ship.LoadTime = 0;
                 ship.JustDocked = true;
             }
+            ShipMoved?.Invoke(ship.PreviousPosition, ship.Position);
         }
-
-
-
     }
 }
