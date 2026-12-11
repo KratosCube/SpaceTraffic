@@ -204,7 +204,42 @@ namespace SpaceTraffic.Simulations
             return selectedDestination;
 
         }
+        // Najde budoucí místo setkání lodi s planetou
+        private bool PlanFlight(Ship ship, Planet targetPlanet,
+                                Point startPosition, double elapsed)
+        {
+            if (ship.Speed <= 0)
+                return false;
 
+            for (int day = 1; day <= 10000; day++)
+            {
+                // Budoucí pozice cílové planety
+                Point futurePosition = targetPlanet.GetPosition(elapsed + day);
+
+                // Vzdálenost od místa odletu
+                double dx = futurePosition.X - startPosition.X;
+                double dy = futurePosition.Y - startPosition.Y;
+
+                double distance = Math.Sqrt(dx * dx + dy * dy);
+
+                // Jak daleko může loď za daný počet dní doletět
+                double maxDistance = ship.Speed * day;
+
+                // Pokud loď stihne doletět na budoucí pozici
+                if (distance <= maxDistance)
+                {
+                    ship.DeparturePosition = startPosition;
+                    ship.ArrivalPosition = futurePosition;
+                    ship.FlightDaysRemaining = day;
+
+                    return true;
+                }
+                ship.ArrivalDate = CurrentDate.AddDays(day);
+            }
+
+            // Místo setkání se nepodařilo najít
+            return false;
+        }
         // Metoda pro odlet lodi z planety a nastaveníjejího cíle
         private void DepartShip(Ship ship)
         {
@@ -218,67 +253,71 @@ namespace SpaceTraffic.Simulations
             Planet? targetPlanet = planets.Find(p => p.Name == destination.Target);
             if (targetPlanet == null)
                 return;
+            double elapsed =
+                (CurrentDate - new DateTime(2126, 9, 21)).TotalDays;
+
+            // Pozice místa odletu
+            Point startPosition = ship.DockedAt.GetPosition(elapsed);
+
+            // Naplánujeme let
+            if (!PlanFlight(ship, targetPlanet, startPosition, elapsed))
+                return;
+
+            // Nastavení cíle a počáteční pozice
             ship.Target = targetPlanet;
+            ship.Position = startPosition;
+            ship.PreviousPosition = startPosition;
 
-            // Výpočet pozice lodi na základě aktuálního času a pozice cílové planety
-            double elapsed = (CurrentDate - new DateTime(2126, 9, 21)).TotalDays;
-
-            ship.Position = ship.DockedAt.GetPosition(elapsed);
-            ship.PreviousPosition = ship.Position;
-
-            // Planeta, ze které loď odlétá
+            // Zapamatujeme si název planety odletu
             ship.DeparturePlanet = ship.DockedAt.Name;
 
+            // Loď opouští planetu
             ship.DockedAt = null;
             ship.State = "Flying";
-            
-            Debug.WriteLine($"Ship {ship.Name} departed from {destination.Source} to {destination.Target}. Load: {ship.Load}");
+
+            // První krok pohybu
             MoveShip(ship);
 
         }
 
         // Metoda pro pohyb lodi směrem k cílové planetě
+        // Pohyb lodi směrem k vypočítanému místu setkání
         private void MoveShip(Ship ship)
         {
-            double elapsed = (CurrentDate - new DateTime(2126, 9, 21)).TotalDays;
             if (ship.State != "Flying" || ship.Target == null)
                 return;
-            Planet targetPlanet = ship.Target;
-            Point targetPosition = ship.Target.GetPosition(elapsed);
-            Point shipPosition = ship.Position;
 
-            // Výpočet vzdálenosti mezi pozicí lodi a cílovou planetou
-            Point dxy = new Point(targetPosition.X - shipPosition.X, targetPosition.Y - shipPosition.Y);
-            double distance = Math.Sqrt(dxy.X * dxy.X + dxy.Y * dxy.Y);
+            if (ship.FlightDaysRemaining <= 0)
+                return;
 
-            // Pokud je vzdálenost menší nebo rovna rychlosti lodi, loď "dorazí" na cílovou planetu
-            if (distance <= ship.Speed)
+            // Zapamatujeme si předchozí pozici pro interpolaci
+            ship.PreviousPosition = ship.Position;
+
+            double dx = ship.ArrivalPosition.X - ship.Position.X;
+            double dy = ship.ArrivalPosition.Y - ship.Position.Y;
+
+            // Posun lodi za jeden simulační krok
+            double newX = ship.Position.X + dx / ship.FlightDaysRemaining;
+            double newY = ship.Position.Y + dy / ship.FlightDaysRemaining;
+
+            ship.Position = new Point(newX, newY);
+
+            // Jeden krok letu jsme dokončili
+            ship.FlightDaysRemaining--;
+
+            // Kontrola příletu
+            if (ship.FlightDaysRemaining == 0)
             {
-                ship.PreviousPosition = ship.Position;
-                ship.Position = targetPosition;
-                ship.DockedAt = targetPlanet;
+                ship.Position = ship.ArrivalPosition;
+
+                ship.DockedAt = ship.Target;
                 ship.Target = null;
+
                 ship.State = "Unloading";
                 ship.LoadTime = 0;
                 ship.JustDocked = true;
-                Debug.WriteLine($"Ship {ship.Name} arrived at {targetPlanet.Name}. Load: {ship.Load}");
-                return;
             }
-
-            // Výpočet směru pohybu lodi směrem k cílové planetě
-            if (distance == 0)
-                return;
-            double directionX = dxy.X / distance;
-            double directionY = dxy.Y / distance;
-
-            double moveDistance = ship.Speed;
-
-            double newX = shipPosition.X + directionX * moveDistance;
-            double newY = shipPosition.Y + directionY * moveDistance;
-            ship.PreviousPosition = ship.Position;
-            ship.Position = new Point(newX, newY);
         }
-
 
 
 

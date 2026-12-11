@@ -160,7 +160,11 @@ public partial class DrawingPanel : UserControl
             {
                 DrawPlanet(context, planet, scale, elapsed);
             }
-
+            // Vykreslení trajektorie vybrané lodi
+            if (selectedShip != null && selectedShip.State == "Flying")
+            {
+                DrawTrajectory(context, selectedShip, elapsed, progress);
+            }
             // Vykreslení všech transportních lodí a jejich aktuálního stavu
             foreach (Ship ship in ships)
             {
@@ -171,7 +175,88 @@ public partial class DrawingPanel : UserControl
         // Vykreslení aktuálního simulačního data v levém horním rohu okna
         DrawDate(context);
     }
+    // Vykreslení uražené a plánované trajektorie
+    private void DrawTrajectory(
+        DrawingContext context,
+        Ship ship,
+        double elapsed,
+        double progress)
+    {
+        // Pozice místa odletu
+        Point start = new Point(
+            ship.DeparturePosition.X * scale,
+            ship.DeparturePosition.Y * scale
+        );
 
+        // Aktuální pozice lodi
+        Point shipPosition = GetShipPosition(ship, elapsed, progress);
+
+        Point current = new Point(
+            shipPosition.X * scale,
+            shipPosition.Y * scale
+        );
+
+        // Budoucí místo příletu
+        Point end = new Point(
+            ship.ArrivalPosition.X * scale,
+            ship.ArrivalPosition.Y * scale
+        );
+
+        // Plná zelená čára pro uraženou cestu
+        Pen traveledPen = new Pen(Brushes.LimeGreen, 2);
+
+        // Přerušovaná žlutá čára pro plánovanou cestu
+        Pen plannedPen = new Pen(Brushes.Yellow, 2);
+        plannedPen.DashStyle = DashStyle.Dash;
+
+        // Vykreslení uražené části
+        context.DrawLine(traveledPen, start, current);
+
+        // Vykreslení plánované části
+        context.DrawLine(plannedPen, current, end);
+
+        // Označení budoucího místa příletu
+        context.DrawEllipse(
+            null,
+            plannedPen,
+            new Rect(end.X - 4, end.Y - 4, 8, 8)
+        );
+        // Text s předpokládaným datem příletu
+        FormattedText etaText = new FormattedText(
+            "ETA: " + ship.ArrivalDate.ToString("dd.MM.yyyy"),
+            CultureInfo.InvariantCulture,
+            FlowDirection.LeftToRight,
+            Typeface.Default,
+            11,
+            Brushes.Yellow
+        );
+
+        // Najdeme volné místo pro popisek
+        Point? labelPosition = FindLabelPosition(
+            end,
+            4,
+            etaText.Width,
+            etaText.Height,
+            5
+        );
+
+        if (labelPosition != null)
+        {
+            Point position = new Point(
+                end.X + labelPosition.Value.X,
+                end.Y + labelPosition.Value.Y
+            );
+
+            context.DrawText(etaText, position);
+
+            occupiedLabels.Add(new Rect(
+                position.X,
+                position.Y,
+                etaText.Width,
+                etaText.Height
+            ));
+        }
+    }
     public List<Ship> GetDockedShips(Planet planet)
     {
         List<Ship> dockedShips = new List<Ship>();

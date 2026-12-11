@@ -177,6 +177,9 @@ public partial class MainView : UserControl
             route = selectedShip.DeparturePlanet
                   + " → "
                   + selectedShip.Target.Name;
+            ShipInfoText.Text +=
+                "\nETA: " + selectedShip.ArrivalDate.ToString("dd.MM.yyyy");
+
         }
         // Loď je zakotvená
         else if (selectedShip.DockedAt != null)
@@ -197,7 +200,7 @@ public partial class MainView : UserControl
             "Trasa: " + route + "\n" +
             "Náklad: " + selectedShip.Load + "/" + selectedShip.Capacity + "\n" +
             "Stav: " + state;
-    }
+            }
 
     // Vytvoření grafu
     private void CreateWarehouseChart()
