@@ -27,6 +27,13 @@ namespace SpaceTraffic.Models
         public bool JustDocked { get; set; } = false;
         public Point PreviousPosition { get; set; }
         public Point Position { get; set; }
+        // Pozice, ze které loď odletěla
+        public Point DeparturePosition { get; set; }
+
+        public Point ArrivalPosition { get; set; }
+
+        public int FlightDaysRemaining { get; set; }
+                public DateTime ArrivalDate { get; set; }
 
         public Ship()
         {
@@ -54,20 +61,8 @@ namespace SpaceTraffic.Models
             double dx = ship.Position.X - ship.PreviousPosition.X;
             double dy = ship.Position.Y - ship.PreviousPosition.Y;
 
-            double distance = Math.Sqrt(dx * dx + dy * dy);
-
-            if (distance == 0)
-                return ship.Position;
-
-            // Kolik jednotek loď urazí za danou část dne
-            double traveled = Math.Min(ship.Speed * progress, distance);
-
-            double directionX = dx / distance;
-            double directionY = dy / distance;
-
-            double x = ship.PreviousPosition.X + directionX * traveled;
-
-            double y = ship.PreviousPosition.Y + directionY * traveled;
+            double x = ship.PreviousPosition.X + dx * progress;
+            double y = ship.PreviousPosition.Y + dy * progress;
 
             return new Point(x, y);
         }
