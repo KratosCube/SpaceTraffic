@@ -215,6 +215,9 @@ namespace SpaceTraffic.Simulations
             ship.Position = ship.DockedAt.GetPosition(elapsed);
             ship.PreviousPosition = ship.Position;
 
+            // Planeta, ze které loď odlétá
+            ship.DeparturePlanet = ship.DockedAt.Name;
+
             ship.DockedAt = null;
             ship.State = "Flying";
             

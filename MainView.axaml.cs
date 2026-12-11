@@ -1,9 +1,5 @@
-using Avalonia;
+
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
-using Avalonia.Media;
-using Avalonia.Rendering.SceneGraph;
-using Avalonia.Skia;
 using LiveChartsCore;
 using LiveChartsCore.Defaults;
 using LiveChartsCore.SkiaSharpView;
@@ -23,16 +19,21 @@ public partial class MainView : UserControl
     // Počet uplynulých simulačních dnů
     private int simulationDay = 0;
 
+    // Planeta, jejíž informace právě zobrazujeme
+    private Planet? selectedPlanet;
+
+    private Ship? selectedShip;
+
     // Historie skladu pro každou planetu
     private Dictionary<Planet, ObservableCollection<ObservablePoint>> history = new();
 
-    // Jedna datová řada, ve které budeme přepínat hodnoty
+    // Jedna datová řada, ve které přepínáme hodnoty
     private LineSeries<ObservablePoint> warehouseSeries = new()
     {
         Name = "Sklad",
         Values = new ObservableCollection<ObservablePoint>(),
         LineSmoothness = 0,
-        GeometrySize = 0,
+        GeometrySize = 0
     };
 
     public MainView()
@@ -55,6 +56,9 @@ public partial class MainView : UserControl
         // Po kliknutí na planetu přepneme data grafu
         panel.SelectedPlanetChanged += planet =>
         {
+            // NOVÉ: Zapamatujeme si vybranou planetu
+            selectedPlanet = planet;
+
             if (planet == null)
             {
                 WarehouseTitle.Text = "Vyber planetu";
@@ -67,8 +71,17 @@ public partial class MainView : UserControl
                 // Zobrazíme uloženou historii vybrané planety
                 warehouseSeries.Values = history[planet];
             }
-        };
 
+            // NOVÉ: Aktualizujeme seznam lodí vybrané planety
+            UpdateDockedShips(panel);
+            UpdateShipInfo();
+
+        };
+        panel.SelectedShipChanged += ship =>
+        {
+            selectedShip = ship;
+            UpdateShipInfo();
+        };
         // Každý simulační den uložíme hodnoty všech planet
         panel.SimulationDayCompleted += date =>
         {
@@ -87,7 +100,103 @@ public partial class MainView : UserControl
                     values.RemoveAt(0);
                 }
             }
+
+            // NOVÉ: Obnovíme seznam lodí po každém simulačním dni
+            UpdateDockedShips(panel);
+            UpdateShipInfo();
         };
+    }
+
+    // Vytvoří seznam lodí zakotvených na vybrané planetě
+    private void UpdateDockedShips(DrawingPanel panel)
+    {
+        // Smažeme starý obsah seznamu
+        DockedShipsPanel.Children.Clear();
+
+        // Pokud není vybraná planeta, nic nezobrazujeme
+        if (selectedPlanet == null)
+            return;
+
+        // Získáme lodě zakotvené na vybrané planetě
+        List<Ship> dockedShips = panel.GetDockedShips(selectedPlanet);
+
+        // Pokud na planetě není žádná loď
+        if (dockedShips.Count == 0)
+        {
+            DockedShipsPanel.Children.Add(new TextBlock
+            {
+                Text = "Žádné zakotvené lodě"
+            });
+
+            return;
+        }
+
+        // Pro každou zakotvenou loď vytvoříme tlačítko
+        foreach (Ship ship in dockedShips)
+        {
+            Button button = new Button
+            {
+                Content = ship.Name
+                    + " | " + ship.State
+                    + " | " + ship.Load + "/" + ship.Capacity
+            };
+
+            // Kliknutím na tlačítko vybereme loď
+            button.Click += (sender, e) =>
+            {
+                panel.SelectShip(ship);
+            };
+
+            // Přidáme tlačítko do pravého panelu
+            DockedShipsPanel.Children.Add(button);
+        }
+    }
+
+
+    private void UpdateShipInfo()
+    {
+        // Pokud není vybraná žádná loď
+        if (selectedShip == null)
+        {
+            ShipDetails.IsVisible = false;
+            PlanetDetails.IsVisible = true;
+            return;
+        }
+
+        // Informace o lodi zobrazíme
+        ShipDetails.IsVisible = true;
+
+        // Graf necháme viditelný jen při výběru planety
+        PlanetDetails.IsVisible = selectedPlanet != null;
+
+        string route;
+
+        // Loď právě letí
+        if (selectedShip.State == "Flying" && selectedShip.Target != null)
+        {
+            route = selectedShip.DeparturePlanet
+                  + " → "
+                  + selectedShip.Target.Name;
+        }
+        // Loď je zakotvená
+        else if (selectedShip.DockedAt != null)
+        {
+            route = "Kotví na: " + selectedShip.DockedAt.Name;
+        }
+        else
+        {
+            route = "Trasa není určena";
+        }
+
+        string state = selectedShip.State == "Flying"
+            ? "Letí"
+            : selectedShip.State;
+
+        ShipInfoText.Text =
+            "Název: " + selectedShip.Name + "\n" +
+            "Trasa: " + route + "\n" +
+            "Náklad: " + selectedShip.Load + "/" + selectedShip.Capacity + "\n" +
+            "Stav: " + state;
     }
 
     // Vytvoření grafu
