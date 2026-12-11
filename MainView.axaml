@@ -22,7 +22,25 @@
 
 				<StackPanel Spacing="12">
 
+					<StackPanel Spacing="6">
 
+						<TextBlock x:Name="SpeedText"
+								   Text="Rychlost simulace: 1×"
+								   FontSize="14"/>
+
+						<WrapPanel>
+							<Button x:Name="SpeedHalf" Content="0,5×"/>
+							<Button x:Name="SpeedOne" Content="1×"/>
+							<Button x:Name="SpeedTwo" Content="2×"/>
+							<Button x:Name="SpeedFive" Content="5×"/>
+							<Button x:Name="SpeedTwenty" Content="20×"/>
+						</WrapPanel>
+
+						<Button x:Name="PauseButton"
+								Content="Pozastavit"
+								HorizontalAlignment="Stretch"/>
+
+					</StackPanel>
 					<StackPanel Spacing="6">
 
 						<TextBlock Text="Heatmapa dopravy (M)"

@@ -85,11 +85,15 @@ namespace SpaceTraffic.Simulations
 
             while (daysAccumulated >= 1.0)
             {
-                SimulateDay();
                 daysAccumulated -= 1.0;
+                SimulateDay();
             }
         }
 
+        public double GetDayProgress()
+        {
+            return daysAccumulated;
+        }
 
         // Metoda pro naložení nákladu na loď
         private void LoadShip(Ship ship)

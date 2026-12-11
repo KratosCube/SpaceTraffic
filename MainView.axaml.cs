@@ -49,6 +49,50 @@ public partial class MainView : UserControl
         DrawingPanel panel = new DrawingPanel(scenario);
         DrawingHost.Content = panel;
 
+        SpeedHalf.Click += (sender, e) =>
+        {
+            panel.SetSpeed(0.5);
+            SpeedText.Text = "Rychlost simulace: 0,5×";
+        };
+
+        SpeedOne.Click += (sender, e) =>
+        {
+            panel.SetSpeed(1);
+            SpeedText.Text = "Rychlost simulace: 1×";
+        };
+
+        SpeedTwo.Click += (sender, e) =>
+        {
+            panel.SetSpeed(2);
+            SpeedText.Text = "Rychlost simulace: 2×";
+        };
+
+        SpeedFive.Click += (sender, e) =>
+        {
+            panel.SetSpeed(5);
+            SpeedText.Text = "Rychlost simulace: 5×";
+        };
+
+        SpeedTwenty.Click += (sender, e) =>
+        {
+            panel.SetSpeed(20);
+            SpeedText.Text = "Rychlost simulace: 20×";
+        };
+
+        PauseButton.Click += (sender, e) =>
+        {
+            bool paused = panel.TogglePause();
+
+            if (paused)
+            {
+                PauseButton.Content = "Pokračovat";
+            }
+            else
+            {
+                PauseButton.Content = "Pozastavit";
+            }
+        };
+
         Focusable = true;
         Loaded += (_, _) => Focus();
 
@@ -196,8 +240,7 @@ public partial class MainView : UserControl
             route = selectedShip.DeparturePlanet
                   + " → "
                   + selectedShip.Target.Name;
-            ShipInfoText.Text +=
-                "\nETA: " + selectedShip.ArrivalDate.ToString("dd.MM.yyyy");
+
 
         }
         // Loď je zakotvená
@@ -219,7 +262,13 @@ public partial class MainView : UserControl
             "Trasa: " + route + "\n" +
             "Náklad: " + selectedShip.Load + "/" + selectedShip.Capacity + "\n" +
             "Stav: " + state;
-            }
+
+        if (selectedShip.State == "Flying")
+        {
+            ShipInfoText.Text +=
+                "\nETA: " + selectedShip.ArrivalDate.ToString("dd.MM.yyyy");
+        }
+    }
 
     // Vytvoření grafu
     private void CreateWarehouseChart()

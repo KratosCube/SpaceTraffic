@@ -24,7 +24,6 @@ namespace SpaceTraffic;
 
 public partial class DrawingPanel : UserControl
 {
-    private readonly int m_StartTime;
 
     // Měřítko pro převod simulovaných souřadnic na souřadnice pro vykreslování
     private double scale = 60;
@@ -70,43 +69,38 @@ public partial class DrawingPanel : UserControl
     private long lastSimulationTick;
 
     // Interval simulace - 1 sekunda
-    private double simulationIntervalMs = 1000.0;
+
+    private bool isPaused = false;
+
 
     public DrawingPanel(string scenario)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data", scenario);
         InitializeComponent();
 
-        // Zachytávání kliknutí i v prázdné části vykreslovací plochy
+        // Zachytávání kliknutí
         Background = Brushes.Transparent;
         PointerPressed += HandlePlanetClick;
 
-        // Timer pro výpočet plynulého pohybu planet a lodí
-        m_StartTime = Environment.TickCount;
-        var timer = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(16) };
-        timer.Tick += (_, _) => this.InvalidateVisual();
-        timer.Start();
-
-        // Timer pro simulaci
-        var simulationTimer = new DispatcherTimer() { Interval = TimeSpan.FromSeconds(1) };
         SceneLoader loader = new SceneLoader();
         planets = loader.LoadPlanets(path);
         destanations = loader.LoadDestinations(path);
         ships = loader.LoadShips(path);
 
-        // Nastavení počáteční pozice lodi na základě její startovní planety
+        // Nastavení počáteční pozice lodí
         foreach (var ship in ships)
         {
             ship.DockedAt = planets.Find(p => p.Name == ship.Start);
         }
 
-        // Vytvoření instance simulace
+        // Vytvoření simulace
         simulation = new Simulation(planets, ships, destanations);
-        // Zjistíme rozsah vesmírné soustavy
+
+        // Vytvoření heatmapy
         double maxDistance = planets.Max(p => GetMaxOrbitDistance(p));
         heatMap = new HeatMap(Math.Max(maxDistance, 1));
 
-        // Napojíme heatmapu na simulaci
+        // Napojení heatmapy na simulaci
         simulation.ShipDeparted += heatMap.RecordDeparture;
         simulation.ShipMoved += heatMap.RecordMovement;
 
@@ -115,26 +109,24 @@ public partial class DrawingPanel : UserControl
             SimulationDayCompleted?.Invoke(date);
         };
 
+        // Počáteční čas
         lastSimulationTick = Environment.TickCount64;
 
-        // Nastavení události Tick pro simulaci
-        simulationTimer.Tick += (_, _) =>
+        // Časovač pro aktualizaci času a vykreslování
+        var timer = new DispatcherTimer()
         {
-            long now = Environment.TickCount64;
-            double elapsedSeconds = (now - lastSimulationTick) / 1000.0;
-            simulationIntervalMs = now - lastSimulationTick;
-            lastSimulationTick = now;
-
-            double daysToSimulate = elapsedSeconds * daysPerSecond;
-
-            // Provedení simulace pro zbývající počet dní
-            simulation.Update(daysToSimulate);
-
-
+            Interval = TimeSpan.FromMilliseconds(16)
         };
 
-        simulationTimer.Start();
+        timer.Tick += (_, _) =>
+        {
+            UpdateSimulationTime();
+            InvalidateVisual();
+        };
+
+        timer.Start();
     }
+
 
 
     public override void Render(DrawingContext context)
@@ -190,7 +182,7 @@ public partial class DrawingPanel : UserControl
             }
         }
 
-                // Vykreslení aktuálního simulačního data v levém horním rohu okna
+        // Vykreslení aktuálního simulačního data v levém horním rohu okna
         DrawDate(context);
     }
     // Vykreslení uražené a plánované trajektorie
@@ -303,7 +295,7 @@ public partial class DrawingPanel : UserControl
                     cellSize
                 );
 
-                    context.FillRectangle(GetHeatMapColor(count), cell);
+                context.FillRectangle(GetHeatMapColor(count), cell);
             }
         }
     }
@@ -449,13 +441,48 @@ public partial class DrawingPanel : UserControl
         InvalidateVisual();
         e.Handled = true;
     }
+    private void UpdateSimulationTime()
+    {
+        long now = Environment.TickCount64;
+
+        // Kolik skutečných sekund uplynulo
+        double elapsedSeconds = (now - lastSimulationTick) / 1000.0;
+
+        lastSimulationTick = now;
+
+        // Pokud je simulace pozastavená, čas neposouváme
+        if (isPaused)
+            return;
+
+        // Přepočet skutečného času na simulační dny
+        double daysToSimulate = elapsedSeconds * daysPerSecond;
+
+        simulation.Update(daysToSimulate);
+    }
 
     // Metoda pro získání progresu dne jako hodnoty mezi 0 a 1
+
     private double GetDayProgress()
     {
-        double elapsedMilliseconds = Environment.TickCount64 - lastSimulationTick;
+        return simulation.GetDayProgress();
+    }
 
-        return Math.Clamp(elapsedMilliseconds / simulationIntervalMs, 0.0, 1.0);
+    // Nastavení rychlosti simulace
+    public void SetSpeed(double speed)
+    {
+        UpdateSimulationTime();
+
+        daysPerSecond = speed;
+    }
+
+    // Pozastavení nebo pokračování simulace
+    public bool TogglePause()
+    {
+        UpdateSimulationTime();
+
+        isPaused = !isPaused;
+
+        return isPaused;
     }
 
     // Vrátí aktuální vykreslovanou pozici lodi
