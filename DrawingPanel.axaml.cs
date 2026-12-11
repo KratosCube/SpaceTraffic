@@ -60,8 +60,7 @@ public partial class DrawingPanel : UserControl
     public event Action<DateTime>? SimulationDayCompleted;
 
 
-
-    // Aktuální datum simulace
+        // Aktuální datum simulace
     public DateTime CurrentDate => simulation.CurrentDate;
 
     // Seznam obsazených pozic popisků na obrazovce
@@ -73,8 +72,12 @@ public partial class DrawingPanel : UserControl
     // Interval simulace - 1 sekunda
 
     private bool isPaused = false;
+    private double averageShipSpeed;
+    private double averageShipCapacity;
 
+    private const double ShipDisplayRadius = 11;
 
+    private double animationTime;
     public DrawingPanel(string scenario)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data", scenario);
@@ -88,7 +91,13 @@ public partial class DrawingPanel : UserControl
         planets = loader.LoadPlanets(path);
         destanations = loader.LoadDestinations(path);
         ships = loader.LoadShips(path);
+        ships = loader.LoadShips(path);
 
+        if (ships.Count > 0)
+        {
+            averageShipSpeed = ships.Average(s => s.Speed);
+            averageShipCapacity = ships.Average(s => s.Capacity);
+        }
         // Nastavení počáteční pozice lodí
         foreach (var ship in ships)
         {
@@ -152,7 +161,7 @@ public partial class DrawingPanel : UserControl
 
         // Výpočet času pro plynulé vykreslování pohybu
         double elapsed = (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays + progress;
-
+        animationTime = elapsed;
         // Posunutí souřadnicového systému do středu okna
         using (
             context.PushTransform(Matrix.CreateTranslation(Bounds.Width * 0.5, Bounds.Height * 0.5))
@@ -378,8 +387,7 @@ public partial class DrawingPanel : UserControl
             double dy = mouseY - position.Y * scale;
 
             // Větší oblast kliknutí, protože loď je malá
-            double radius = 9;
-
+            double radius = ShipDisplayRadius;
             if (dx * dx + dy * dy <= radius * radius)
             {
                 clickedShip = ship;
@@ -565,11 +573,44 @@ public partial class DrawingPanel : UserControl
     }
     // Vykreslení těla planety
 
+    private void DrawStarGlow(DrawingContext context, double r)
+    {
+        // Plynulá změna velikosti záře
+        double glowRadius = r * (
+            1.4 + 0.15 * Math.Sin(animationTime * 3)
+        );
+
+        using (context.PushOpacity(0.08))
+        {
+            context.DrawEllipse(
+                Brushes.Orange,
+                null,
+                new Point(0, 0),
+                glowRadius,
+                glowRadius
+            );
+        }
+
+        using (context.PushOpacity(0.15))
+        {
+            context.DrawEllipse(
+                Brushes.Gold,
+                null,
+                new Point(0, 0),
+                glowRadius * 0.85,
+                glowRadius * 0.85
+            );
+        }
+    }
+
     private void DrawBody(DrawingContext context, Planet planet)
     {
         double r = GetPlanetRadius(planet);
         Point center = new Point(0, 0);
-
+        if (planet.Type == "star")
+        {
+            DrawStarGlow(context, r);
+        }
         // Základní barva podle typu tělesa
         IBrush color = Brushes.SteelBlue;
 
@@ -746,44 +787,144 @@ public partial class DrawingPanel : UserControl
     }
 
     // Metoda pro vykreslení lodi
-    private void DrawShip(
-        DrawingContext context,
-        Ship ship,
-        double scale,
-        double elapsed,
-        double progress
-    )
+        private void DrawShip(
+    DrawingContext context,
+    Ship ship,
+    double scale,
+    double elapsed,
+    double progress)
     {
         Point shipPosition = GetShipPosition(ship, elapsed, progress);
-        Point shipScreenPosition = new Point(shipPosition.X * scale, shipPosition.Y * scale);
 
-        // Převod světových souřadnic na souřadnice vykreslování.
-        using (
-            context.PushTransform(
-                Matrix.CreateTranslation(shipPosition.X * scale, shipPosition.Y * scale)
-            )
-        )
+        Point shipScreenPosition = new Point(
+            shipPosition.X * scale,
+            shipPosition.Y * scale
+        );
+
+        // Posun do aktuální pozice lodi
+        using (context.PushTransform(
+            Matrix.CreateTranslation(
+                shipScreenPosition.X,
+                shipScreenPosition.Y)))
         {
-            double shipSize = 2.5;
+            double angle = GetShipAngle(ship);
 
-            context.DrawEllipse(
-                Brushes.Red,
-                null,
-                new Rect(-shipSize, -shipSize, 2 * shipSize, 2 * shipSize)
-            );
-            // Zvýraznění vybrané lodi
-            if (ship == selectedShip)
+            // Natočení samotného těla lodi
+            using (context.PushTransform(
+                Matrix.CreateRotation(angle)))
             {
-                double radius = 8;
+                DrawEngineFlame(context, ship);
+                DrawShipBody(context, ship);
+            }
+
+            // Zvýraznění vybrané lodi
+                        if (ship == selectedShip)
+            {
+                double radius = ShipDisplayRadius
+                    + 2 + 2 * Math.Sin(animationTime * 5);
 
                 context.DrawEllipse(
                     null,
-                    new Pen(Brushes.Yellow, 2),
-                    new Rect(-radius, -radius, radius * 2, radius * 2)
+                    new Pen(Brushes.Yellow, 1.5),
+                    new Point(0, 0),
+                    radius,
+                    radius
                 );
             }
+
+            // Popisek se neotáčí společně s lodí
             DrawShipLabel(context, ship, shipScreenPosition);
         }
+    }
+    private void DrawEngineFlame(DrawingContext context, Ship ship)
+    {
+        // Motor funguje pouze během letu
+        if (ship.State != "Flying")
+            return;
+
+        bool large = ship.Capacity > averageShipCapacity;
+
+        double rear = large ? -7 : -5;
+
+        // Délka plamene se plynule mění
+        double flameLength = 6 + 3 * Math.Sin(animationTime * 25);
+
+        StreamGeometry flame = new StreamGeometry();
+
+        using (var shape = flame.Open())
+        {
+            shape.BeginFigure(new Point(rear, -2.5), true);
+
+            shape.LineTo(new Point(rear - flameLength, 0));
+            shape.LineTo(new Point(rear, 2.5));
+
+            shape.EndFigure(true);
+        }
+
+        context.DrawGeometry(Brushes.OrangeRed, null, flame);
+
+        // Světlejší vnitřní část plamene
+        context.DrawEllipse(
+            Brushes.LightYellow,
+            null,
+            new Point(rear - 1, 0),
+            2.5,
+            1.2
+        );
+    }
+    private void DrawShipBody(DrawingContext context, Ship ship)
+    {
+        bool fast = ship.Speed > averageShipSpeed;
+        bool large = ship.Capacity > averageShipCapacity;
+
+        // Rozměry podle parametrů lodi
+        double nose = fast ? 9 : 6;
+        double width = large ? 5 : 3;
+        double rear = large ? -7 : -5;
+
+        // Barva podle typu lodi
+        IBrush color = Brushes.LightGray;
+
+        if (large)
+            color = Brushes.Goldenrod;
+        else if (fast)
+            color = Brushes.LightSkyBlue;
+
+        StreamGeometry geometry = new StreamGeometry();
+
+        using (var shape = geometry.Open())
+        {
+            shape.BeginFigure(new Point(nose, 0), true);
+
+            shape.LineTo(new Point(2, -width));
+            shape.LineTo(new Point(rear, -width));
+            shape.LineTo(new Point(rear + 2, 0));
+            shape.LineTo(new Point(rear, width));
+            shape.LineTo(new Point(2, width));
+
+            shape.EndFigure(true);
+        }
+
+        context.DrawGeometry(color, null, geometry);
+
+        // Kokpit lodi
+        context.DrawEllipse(
+            Brushes.DarkSlateGray,
+            null,
+            new Point(2, 0),
+            2,
+            1.5
+        );
+    }
+    private double GetShipAngle(Ship ship)
+    {
+        if (ship.DockedAt != null && !ship.JustDocked)
+            return 0;
+
+        double dx = ship.Position.X - ship.PreviousPosition.X;
+        double dy = ship.Position.Y - ship.PreviousPosition.Y;
+
+        return Math.Atan2(dy, dx);
     }
 
     // Metoda pro vykreslení popisku lodi
@@ -841,12 +982,12 @@ public partial class DrawingPanel : UserControl
         // Pozice pro popisky vzhledem ke středu lodi
         // Najdeme první volnou pozici
         Point? selectedPosition = FindLabelPosition(
-            shipScreenPosition,
-            2.5,
-            labelWidth,
-            labelHeight,
-            margin
-        );
+    shipScreenPosition,
+    ShipDisplayRadius,
+    labelWidth,
+    labelHeight,
+    margin
+);
 
         if (selectedPosition == null)
             return;
