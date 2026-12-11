@@ -100,22 +100,27 @@ public partial class DrawingPanel : UserControl
         // Vytvoření instance simulace
         simulation = new Simulation(planets, ships, destanations);
 
+        simulation.SimulationDayCompleted += date =>
+        {
+            SimulationDayCompleted?.Invoke(date);
+        };
+
         lastSimulationTick = Environment.TickCount64;
 
         // Nastavení události Tick pro simulaci
         simulationTimer.Tick += (_, _) =>
         {
             long now = Environment.TickCount64;
-            double elapsedSeconds = (now - lastSimulationTick) / 1000;
+            double elapsedSeconds = (now - lastSimulationTick) / 1000.0;
             simulationIntervalMs = now - lastSimulationTick;
             lastSimulationTick = now;
 
             double daysToSimulate = elapsedSeconds * daysPerSecond;
 
-            // Provedení simulace pro jeden den
-            simulation.SimulateDay();
+            // Provedení simulace pro zbývající počet dní
+            simulation.Update(daysToSimulate);
 
-            SimulationDayCompleted?.Invoke(simulation.CurrentDate);
+         
         };
 
         simulationTimer.Start();

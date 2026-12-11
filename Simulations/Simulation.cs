@@ -14,6 +14,7 @@ namespace SpaceTraffic.Simulations
         private readonly List<Planet> planets;
         private readonly List<Ship> ships;
         private readonly List<Destination> destinations;
+        public event Action<DateTime>? SimulationDayCompleted;
         public DateTime CurrentDate { get; private set; } = new DateTime(2126, 9, 21);
         private double daysAccumulated = 0.0;
 
@@ -69,14 +70,11 @@ namespace SpaceTraffic.Simulations
                 {
                     UnloadShip(ship);
                 }
-            }
-
-
+                
+            }            
+            SimulationDayCompleted?.Invoke(CurrentDate);
             //Debug.WriteLine("--------------------");
 
-
-            
-            
         }
         // Metoda pro simulaci všech zbývajících dní najednou
         public void Update(double daysElapsed)
