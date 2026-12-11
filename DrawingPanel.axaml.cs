@@ -34,6 +34,8 @@ public partial class DrawingPanel : UserControl
     {
         return planets;
     }
+    // Vrátí lodě, které jsou zakotvené na zadané planetě
+
 
     private readonly List<Destination> destanations;
     private readonly List<Ship> ships;
@@ -43,11 +45,17 @@ public partial class DrawingPanel : UserControl
     // Vybraná planeta nebo měsíc (null = nic není vybráno)
     private Planet? selectedPlanet;
 
+    // Aktuálně vybraná loď
+    private Ship? selectedShip;
     // Událost při změně vybrané planety
     public event Action<Planet?>? SelectedPlanetChanged;
 
+    public event Action<Ship?>? SelectedShipChanged;
+
     // Událost po dokončení simulačního dne
     public event Action<DateTime>? SimulationDayCompleted;
+
+    
 
     // Aktuální datum simulace
     public DateTime CurrentDate => simulation.CurrentDate;
@@ -159,45 +167,122 @@ public partial class DrawingPanel : UserControl
         DrawDate(context);
     }
 
+    public List<Ship> GetDockedShips(Planet planet)
+    {
+        List<Ship> dockedShips = new List<Ship>();
 
-    // Výběr planety kliknutím myši
+        foreach (Ship ship in ships)
+        {
+            if (ship.DockedAt == planet)
+            {
+                dockedShips.Add(ship);
+            }
+        }
+
+        return dockedShips;
+    }
+
+    public void SelectShip(Ship ship)
+    {
+        selectedShip = ship;
+        SelectedShipChanged?.Invoke(selectedShip);
+        InvalidateVisual();
+    }
+    // Výběr planety nebo lodi kliknutím myší
     private void HandlePlanetClick(object? sender, PointerPressedEventArgs e)
     {
-        // Výběr provádíme pouze levým tlačítkem myši
+        // Reagujeme pouze na levé tlačítko myši
         if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             return;
 
-        // Událost používá levý horní roh
         Point mousePosition = e.GetPosition(this);
-        double mouseX = mousePosition.X - Bounds.Width * 0.5;
-        double mouseY = mousePosition.Y - Bounds.Height * 0.5;
 
-        // Musíme použít stejný čas jako při vykreslování pohybujících se planet
+        // Převod souřadnic myši vzhledem ke středu panelu
+        double mouseX = mousePosition.X - Bounds.Width / 2;
+        double mouseY = mousePosition.Y - Bounds.Height / 2;
+
+        double progress = GetDayProgress();
+
         double elapsed =
-            (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays + GetDayProgress();
+            (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays
+            + progress;
 
-        // Kliknutí mimo planety zruší předchozí výběr
-        selectedPlanet = null;
+        // Zkusíme najít loď
+        Ship? clickedShip = null;
 
-        // Od konce: pokud se tělesa překrývají, upřednostníme naposledy vykreslené
-        for (int i = planets.Count - 1; i >= 0; i--)
+        for (int i = ships.Count - 1; i >= 0; i--)
         {
-            Planet planet = planets[i];
-            Point position = planet.GetPosition(elapsed);
+            Ship ship = ships[i];
+            // Zakotvené lodě budeme vybírat přes planetu
+            if (ship.DockedAt != null)
+                continue;
+            Point position = GetShipPosition(ship, elapsed, progress);
 
             double dx = mouseX - position.X * scale;
             double dy = mouseY - position.Y * scale;
-            double radius = planet.Size * scale * 0.2;
 
-            // Kontrola, zda kliknutí leží uvnitř vykreslovaného kruhu
+            // Větší oblast kliknutí, protože loď je malá
+            double radius = 9;
+
             if (dx * dx + dy * dy <= radius * radius)
             {
-                selectedPlanet = planet;
+                clickedShip = ship;
                 break;
             }
         }
 
-        SelectedPlanetChanged?.Invoke(selectedPlanet);
+        // Pokud jsme klikli na loď
+        if (clickedShip != null)
+        {
+            selectedShip = clickedShip;
+
+            SelectedShipChanged?.Invoke(selectedShip);
+
+            // Zrušíme případný výběr planety
+            if (selectedPlanet != null)
+            {
+                selectedPlanet = null;
+                SelectedPlanetChanged?.Invoke(null);
+            }
+
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (selectedShip != null)
+        {
+            selectedShip = null;
+            SelectedShipChanged?.Invoke(null);
+        }
+
+        Planet? clickedPlanet = null;
+
+        for (int i = planets.Count - 1; i >= 0; i--)
+        {
+            Planet planet = planets[i];
+
+            Point position = planet.GetPosition(elapsed);
+
+            double dx = mouseX - position.X * scale;
+            double dy = mouseY - position.Y * scale;
+
+            double radius = planet.Size * scale * 0.2;
+
+            if (dx * dx + dy * dy <= radius * radius)
+            {
+                clickedPlanet = planet;
+                break;
+            }
+        }
+
+        // Změníme výběr planety, pouze pokud je jiný
+        if (selectedPlanet != clickedPlanet)
+        {
+            selectedPlanet = clickedPlanet;
+            SelectedPlanetChanged?.Invoke(selectedPlanet);
+        }
+
         InvalidateVisual();
         e.Handled = true;
     }
@@ -208,6 +293,19 @@ public partial class DrawingPanel : UserControl
         double elapsedMilliseconds = Environment.TickCount64 - lastSimulationTick;
 
         return Math.Clamp(elapsedMilliseconds / simulationIntervalMs, 0.0, 1.0);
+    }
+
+    // Vrátí aktuální vykreslovanou pozici lodi
+    private Point GetShipPosition(Ship ship, double elapsed, double progress)
+    {
+        // Zakotvená loď se pohybuje s planetou
+        if (ship.DockedAt != null && !ship.JustDocked)
+        {
+            return ship.DockedAt.GetPosition(elapsed);
+        }
+
+        // Letící nebo právě dokující loď
+        return ship.InterpolatePosition(ship, progress);
     }
 
     // Metoda pro získání maximální vzdálenosti planety od středu soustavy
@@ -296,20 +394,7 @@ public partial class DrawingPanel : UserControl
         double progress
     )
     {
-        Point shipPosition;
-
-        // Pokud je loď zakotvená, pohybuje se společně s planetou.
-        if (ship.DockedAt != null && !ship.JustDocked)
-        {
-            //shipPosition = new Point(ship.DockedAt.GetPosition(elapsed).X + ship.DockedAt.Size , ship.DockedAt.GetPosition(elapsed).Y);
-            shipPosition = ship.DockedAt.GetPosition(elapsed);
-        }
-        // Pokud loď letí, použijeme pozici vypočítanou v Simulation.MoveShip().
-        else
-        {
-            //interpolovana pozice
-            shipPosition = ship.InterpolatePosition(ship, progress);
-        }
+        Point shipPosition = GetShipPosition(ship, elapsed, progress);
         Point shipScreenPosition = new Point(shipPosition.X * scale, shipPosition.Y * scale);
 
         // Převod světových souřadnic na souřadnice vykreslování.
@@ -326,6 +411,17 @@ public partial class DrawingPanel : UserControl
                 null,
                 new Rect(-shipSize, -shipSize, 2 * shipSize, 2 * shipSize)
             );
+            // Zvýraznění vybrané lodi
+            if (ship == selectedShip)
+            {
+                double radius = 8;
+
+                context.DrawEllipse(
+                    null,
+                    new Pen(Brushes.Yellow, 2),
+                    new Rect(-radius, -radius, radius * 2, radius * 2)
+                );
+            }
             DrawShipLabel(context, ship, shipScreenPosition);
         }
     }

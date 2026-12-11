@@ -13,6 +13,7 @@ namespace SpaceTraffic.Models
         public string Name { get; set; } = "";
         public double Speed { get; set; }
         public string Start { get; set; } = "";
+        public string DeparturePlanet { get; set; } = "";
         public int Capacity { get; set; }
         public int TransferSpeed { get; set; }
         public int RemainingTransfer { get; set; } = 0;

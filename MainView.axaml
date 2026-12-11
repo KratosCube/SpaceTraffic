@@ -13,22 +13,55 @@
 		<ContentControl Grid.Column="0"
 						x:Name="DrawingHost"/>
 
-		<!-- Panel s grafem -->
+		<!-- Pravý panel -->
 		<Border Grid.Column="1"
-				Background="#252525"
-				Padding="10">
+                Background="#181818"
+                Padding="12">
 
-			<StackPanel Spacing="10">
+			<ScrollViewer VerticalScrollBarVisibility="Auto">
 
-				<TextBlock x:Name="WarehouseTitle"
-				Text="Vyber planetu"
-				Foreground="White"
-				FontSize="18"/>
+				<StackPanel Spacing="12">
 
-				<ContentControl x:Name="ChartHost"
-								Height="300"/>
+					<!-- Graf planety a zakotvené lodě -->
+					<StackPanel x:Name="PlanetDetails"
+                                Spacing="8">
 
-			</StackPanel>
+						<TextBlock x:Name="WarehouseTitle"
+                                   Text="Vyber planetu"
+                                   Foreground="White"
+                                   FontSize="18"/>
+
+						<ContentControl x:Name="ChartHost"
+                                        Height="300"/>
+
+						<TextBlock Text="Zakotvené lodě"
+                                   Foreground="White"
+                                   FontSize="16"
+                                   Margin="0,15,0,8"/>
+
+						<StackPanel x:Name="DockedShipsPanel"
+                                    Spacing="6"/>
+
+					</StackPanel>
+
+					<!-- Informace o vybrané lodi -->
+					<StackPanel x:Name="ShipDetails"
+                                IsVisible="False"
+                                Spacing="8">
+
+						<TextBlock Text="Vybraná loď"
+                                   Foreground="White"
+                                   FontSize="18"/>
+
+						<TextBlock x:Name="ShipInfoText"
+                                   Foreground="White"
+                                   TextWrapping="Wrap"/>
+
+					</StackPanel>
+
+				</StackPanel>
+
+			</ScrollViewer>
 
 		</Border>
 
