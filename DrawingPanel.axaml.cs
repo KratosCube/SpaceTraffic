@@ -28,6 +28,7 @@ public partial class DrawingPanel : UserControl
 
     // Měřítko pro převod simulovaných souřadnic na souřadnice pro vykreslování
     private double scale = 60;
+    private double daysPerSecond = 1.0;
     private readonly List<Planet> planets;
     private readonly List<Destination> destanations;
     private readonly List<Ship> ships;
@@ -92,9 +93,11 @@ public partial class DrawingPanel : UserControl
         simulationTimer.Tick += (_, _) =>
         {
             long now = Environment.TickCount64;
-
+            double elapsedSeconds = (now - lastSimulationTick) / 1000;
             simulationIntervalMs = now - lastSimulationTick;
             lastSimulationTick = now;
+
+            double daysToSimulate = elapsedSeconds * daysPerSecond;
 
             // Provedení simulace pro jeden den
             simulation.SimulateDay();
