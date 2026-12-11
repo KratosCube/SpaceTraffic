@@ -77,6 +77,7 @@ public partial class DrawingPanel : UserControl
 
     private const double ShipDisplayRadius = 11;
 
+    private double animationTime;
     public DrawingPanel(string scenario)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data", scenario);
@@ -160,7 +161,7 @@ public partial class DrawingPanel : UserControl
 
         // Výpočet času pro plynulé vykreslování pohybu
         double elapsed = (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays + progress;
-
+        animationTime = elapsed;
         // Posunutí souřadnicového systému do středu okna
         using (
             context.PushTransform(Matrix.CreateTranslation(Bounds.Width * 0.5, Bounds.Height * 0.5))
@@ -572,11 +573,44 @@ public partial class DrawingPanel : UserControl
     }
     // Vykreslení těla planety
 
+    private void DrawStarGlow(DrawingContext context, double r)
+    {
+        // Plynulá změna velikosti záře
+        double glowRadius = r * (
+            1.4 + 0.15 * Math.Sin(animationTime * 3)
+        );
+
+        using (context.PushOpacity(0.08))
+        {
+            context.DrawEllipse(
+                Brushes.Orange,
+                null,
+                new Point(0, 0),
+                glowRadius,
+                glowRadius
+            );
+        }
+
+        using (context.PushOpacity(0.15))
+        {
+            context.DrawEllipse(
+                Brushes.Gold,
+                null,
+                new Point(0, 0),
+                glowRadius * 0.85,
+                glowRadius * 0.85
+            );
+        }
+    }
+
     private void DrawBody(DrawingContext context, Planet planet)
     {
         double r = GetPlanetRadius(planet);
         Point center = new Point(0, 0);
-
+        if (planet.Type == "star")
+        {
+            DrawStarGlow(context, r);
+        }
         // Základní barva podle typu tělesa
         IBrush color = Brushes.SteelBlue;
 
@@ -779,18 +813,22 @@ public partial class DrawingPanel : UserControl
             using (context.PushTransform(
                 Matrix.CreateRotation(angle)))
             {
+                DrawEngineFlame(context, ship);
                 DrawShipBody(context, ship);
             }
 
             // Zvýraznění vybrané lodi
-            if (ship == selectedShip)
+                        if (ship == selectedShip)
             {
+                double radius = ShipDisplayRadius
+                    + 2 + 2 * Math.Sin(animationTime * 5);
+
                 context.DrawEllipse(
                     null,
-                    new Pen(Brushes.Yellow, 2),
+                    new Pen(Brushes.Yellow, 1.5),
                     new Point(0, 0),
-                    ShipDisplayRadius,
-                    ShipDisplayRadius
+                    radius,
+                    radius
                 );
             }
 
@@ -798,7 +836,42 @@ public partial class DrawingPanel : UserControl
             DrawShipLabel(context, ship, shipScreenPosition);
         }
     }
+    private void DrawEngineFlame(DrawingContext context, Ship ship)
+    {
+        // Motor funguje pouze během letu
+        if (ship.State != "Flying")
+            return;
 
+        bool large = ship.Capacity > averageShipCapacity;
+
+        double rear = large ? -7 : -5;
+
+        // Délka plamene se plynule mění
+        double flameLength = 6 + 3 * Math.Sin(animationTime * 25);
+
+        StreamGeometry flame = new StreamGeometry();
+
+        using (var shape = flame.Open())
+        {
+            shape.BeginFigure(new Point(rear, -2.5), true);
+
+            shape.LineTo(new Point(rear - flameLength, 0));
+            shape.LineTo(new Point(rear, 2.5));
+
+            shape.EndFigure(true);
+        }
+
+        context.DrawGeometry(Brushes.OrangeRed, null, flame);
+
+        // Světlejší vnitřní část plamene
+        context.DrawEllipse(
+            Brushes.LightYellow,
+            null,
+            new Point(rear - 1, 0),
+            2.5,
+            1.2
+        );
+    }
     private void DrawShipBody(DrawingContext context, Ship ship)
     {
         bool fast = ship.Speed > averageShipSpeed;
