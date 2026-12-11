@@ -19,6 +19,7 @@ using Avalonia.Threading;
 using SpaceTraffic.Models;
 using SpaceTraffic.Services;
 using SpaceTraffic.Simulations;
+using Avalonia.Media.Imaging;
 
 namespace SpaceTraffic;
 
@@ -60,7 +61,7 @@ public partial class DrawingPanel : UserControl
     public event Action<DateTime>? SimulationDayCompleted;
 
 
-        // Aktuální datum simulace
+    // Aktuální datum simulace
     public DateTime CurrentDate => simulation.CurrentDate;
 
     // Seznam obsazených pozic popisků na obrazovce
@@ -144,7 +145,11 @@ public partial class DrawingPanel : UserControl
     {
         base.Render(context);
 
-        // Vymazání uložených pozic labelů z předchozího vykreslení
+        DrawScene(context);
+    }
+
+    private void DrawScene(DrawingContext context)
+    {
         occupiedLabels.Clear();
 
         // Vykreslení černého pozadí přes celé okno
@@ -195,6 +200,46 @@ public partial class DrawingPanel : UserControl
         // Vykreslení aktuálního simulačního data v levém horním rohu okna
         DrawDate(context);
     }
+
+    public RenderTargetBitmap CreateExportBitmap(int width, int height)
+    {
+        RenderTargetBitmap bitmap = new RenderTargetBitmap(
+            new PixelSize(width, height),
+            new Avalonia.Vector(96, 96)
+        );
+
+        // Měřítko exportovaného obrázku
+        double scaleX = width / Bounds.Width;
+        double scaleY = height / Bounds.Height;
+
+        double exportScale = Math.Min(scaleX, scaleY);
+
+        // Vycentrování vizualizace v obrázku
+        double offsetX = (width - Bounds.Width * exportScale) / 2;
+        double offsetY = (height - Bounds.Height * exportScale) / 2;
+
+        using (DrawingContext context = bitmap.CreateDrawingContext())
+        {
+            // Pozadí celého obrázku
+            context.FillRectangle(
+                spaceBackground,
+                new Rect(0, 0, width, height)
+            );
+
+            using (context.PushTransform(
+                Matrix.CreateTranslation(offsetX, offsetY)))
+            {
+                using (context.PushTransform(
+                    Matrix.CreateScale(exportScale, exportScale)))
+                {
+                    DrawScene(context);
+                }
+            }
+        }
+
+        return bitmap;
+    }
+
     // Vykreslení uražené a plánované trajektorie
     private void DrawTrajectory(
         DrawingContext context,
@@ -787,12 +832,12 @@ public partial class DrawingPanel : UserControl
     }
 
     // Metoda pro vykreslení lodi
-        private void DrawShip(
-    DrawingContext context,
-    Ship ship,
-    double scale,
-    double elapsed,
-    double progress)
+    private void DrawShip(
+DrawingContext context,
+Ship ship,
+double scale,
+double elapsed,
+double progress)
     {
         Point shipPosition = GetShipPosition(ship, elapsed, progress);
 
@@ -818,7 +863,7 @@ public partial class DrawingPanel : UserControl
             }
 
             // Zvýraznění vybrané lodi
-                        if (ship == selectedShip)
+            if (ship == selectedShip)
             {
                 double radius = ShipDisplayRadius
                     + 2 + 2 * Math.Sin(animationTime * 5);

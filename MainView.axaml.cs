@@ -10,6 +10,9 @@ using SpaceTraffic.Models;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using Avalonia.Platform.Storage;
+using System.IO;
+using System.Threading.Tasks;
 
 namespace SpaceTraffic;
 
@@ -48,6 +51,11 @@ public partial class MainView : UserControl
     {
         DrawingPanel panel = new DrawingPanel(scenario);
         DrawingHost.Content = panel;
+
+        ExportButton.Click += async (sender, e) =>
+        {
+            await ExportBitmap(panel);
+        };
 
         SpeedHalf.Click += (sender, e) =>
         {
@@ -270,6 +278,73 @@ public partial class MainView : UserControl
         }
     }
 
+    private async Task ExportBitmap(DrawingPanel panel)
+    {
+        // Kontrola zadaného rozlišení
+        if (!int.TryParse(ExportWidth.Text, out int width) ||
+            !int.TryParse(ExportHeight.Text, out int height))
+        {
+            ExportStatus.Text = "Zadejte platné celé číslo.";
+            return;
+        }
+
+        if (width < 200 || height < 200 ||
+            width > 4096 || height > 4096)
+        {
+            ExportStatus.Text = "Rozměry musí být mezi 200 a 4096 px.";
+            return;
+        }
+
+        var topLevel = TopLevel.GetTopLevel(this);
+
+        if (topLevel == null)
+            return;
+
+        ExportButton.IsEnabled = false;
+        ExportStatus.Text = "";
+
+        try
+        {
+            // Zachycení aktuálního stavu simulace
+            using var bitmap = panel.CreateExportBitmap(width, height);
+
+            // Dialog pro výběr umístění souboru
+            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
+                new FilePickerSaveOptions
+                {
+                    Title = "Export vizualizace",
+                    SuggestedFileName = "SpaceTraffic.png",
+                    DefaultExtension = "png",
+                    ShowOverwritePrompt = true,
+
+                    FileTypeChoices = new[]
+                    {
+                    FilePickerFileTypes.ImagePng
+                    }
+                }
+            );
+
+            // Uživatel zrušil dialog
+            if (file == null)
+                return;
+
+            // Uložení obrázku
+            using Stream stream = await file.OpenWriteAsync();
+
+            bitmap.Save(stream);
+
+            ExportStatus.Text = "Obrázek byl úspěšně uložen.";
+        }
+        catch (Exception ex)
+        {
+            ExportStatus.Text = "Chyba exportu: " + ex.Message;
+        }
+        finally
+        {
+            ExportButton.IsEnabled = true;
+        }
+    }
+
     // Vytvoření grafu
     private void CreateWarehouseChart()
     {
@@ -296,7 +371,9 @@ public partial class MainView : UserControl
                 new Axis
                 {
                     Name = "Jednotky ve skladu",
-                    MinLimit = 0
+                                                MinLimit = null,
+        MaxLimit = null,
+        MinStep = 1
                 }
             }
         };

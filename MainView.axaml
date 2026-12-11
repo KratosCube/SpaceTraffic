@@ -188,7 +188,55 @@
 					</StackPanel>
 
 				</Border>
+				<!-- Export bitmapy -->
+				<Border Classes="section">
 
+					<StackPanel Spacing="8">
+
+						<TextBlock Text="Export vizualizace"
+								   FontSize="15"
+								   FontWeight="SemiBold"/>
+
+						<Grid ColumnDefinitions="*,*">
+
+							<StackPanel Grid.Column="0"
+										Spacing="4"
+										Margin="0,0,4,0">
+
+								<TextBlock Text="Šířka (px)"
+										   FontSize="12"/>
+
+								<TextBox x:Name="ExportWidth"
+										 Text="1920"/>
+
+							</StackPanel>
+
+							<StackPanel Grid.Column="1"
+										Spacing="4"
+										Margin="4,0,0,0">
+
+								<TextBlock Text="Výška (px)"
+										   FontSize="12"/>
+
+								<TextBox x:Name="ExportHeight"
+										 Text="1080"/>
+
+							</StackPanel>
+
+						</Grid>
+
+						<Button x:Name="ExportButton"
+								Content="Export PNG"
+								HorizontalAlignment="Stretch"
+								HorizontalContentAlignment="Center"/>
+
+						<TextBlock x:Name="ExportStatus"
+								   FontSize="11"
+								   TextWrapping="Wrap"/>
+
+					</StackPanel>
+
+				</Border>
 				<!-- Informace o vybrané planetě -->
 				<Border x:Name="PlanetDetails"
 						Classes="section">
