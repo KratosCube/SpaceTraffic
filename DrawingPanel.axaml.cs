@@ -423,8 +423,7 @@ public partial class DrawingPanel : UserControl
             double dx = mouseX - position.X * scale;
             double dy = mouseY - position.Y * scale;
 
-            double radius = planet.Size * scale * 0.2;
-
+            double radius = GetPlanetRadius(planet);
             if (dx * dx + dy * dy <= radius * radius)
             {
                 clickedPlanet = planet;
@@ -537,26 +536,196 @@ public partial class DrawingPanel : UserControl
         )
         {
             DrawBody(context, planet);
+            double radius = GetPlanetRadius(planet);
+
+            // U Saturnu zohledníme také jeho prstenec
+            if (planet.Name == "Saturn")
+            {
+                radius *= 1.6;
+            }
             DrawPlanetLabel(
                 context,
                 planet,
-                planet.Size * scale * 0.2,
+                radius,
                 new Point(planetPosition.X * scale, planetPosition.Y * scale)
             );
         }
     }
+    private double GetPlanetRadius(Planet planet)
+    {
+        double radius = planet.Size * scale * 0.2;
 
+        if (planet.Type == "star")
+            return Math.Max(radius, 8);
+
+        if (planet.Type == "planet")
+            return Math.Max(radius, 5);
+
+        return Math.Max(radius, 3);
+    }
     // Vykreslení těla planety
+
     private void DrawBody(DrawingContext context, Planet planet)
     {
-        double planetSize = planet.Size * scale * 0.2;
-        // Vybrané těleso odlišíme bílým obrysem
-        Pen? outline = planet == selectedPlanet ? new Pen(Brushes.White, 2) : null;
-        context.DrawEllipse(
-            planet.Color,
-            outline,
-            new Rect(-planetSize, -planetSize, 2 * planetSize, 2 * planetSize)
-        );
+        double r = GetPlanetRadius(planet);
+        Point center = new Point(0, 0);
+
+        // Základní barva podle typu tělesa
+        IBrush color = Brushes.SteelBlue;
+
+        if (planet.Type == "star")
+            color = Brushes.Gold;
+
+        else if (planet.Type == "moon")
+            color = Brushes.Silver;
+
+        else if (planet.Type == "asteroid")
+            color = Brushes.Gray;
+
+        // Barvy známých vesmírných těles
+        if (planet.Name == "Earth")
+            color = Brushes.RoyalBlue;
+
+        else if (planet.Name == "Mars")
+            color = Brushes.IndianRed;
+
+        else if (planet.Name == "Jupiter")
+            color = Brushes.Tan;
+
+        else if (planet.Name == "Saturn")
+            color = Brushes.Khaki;
+
+        else if (planet.Name == "Titan")
+            color = Brushes.BurlyWood;
+
+        // Asteroidy mají nepravidelný tvar
+        if (planet.Type == "asteroid")
+        {
+            DrawAsteroid(context, r);
+        }
+        else
+        {
+            // Ostatní tělesa jsou kulatá
+            context.DrawEllipse(color, null, center, r, r);
+        }
+
+        // Detaily Slunce
+        if (planet.Type == "star")
+        {
+            context.DrawEllipse(
+                Brushes.LightYellow, null,
+                new Point(-r * 0.15, -r * 0.15),
+                r * 0.65, r * 0.65
+            );
+        }
+
+        // Kontinenty Země
+        if (planet.Name == "Earth")
+        {
+            context.DrawEllipse(
+                Brushes.ForestGreen, null,
+                new Point(-r * 0.3, -r * 0.25),
+                r * 0.35, r * 0.5
+            );
+
+            context.DrawEllipse(
+                Brushes.SeaGreen, null,
+                new Point(r * 0.35, r * 0.3),
+                r * 0.4, r * 0.25
+            );
+        }
+
+        // Tmavší oblast na Marsu
+        if (planet.Name == "Mars")
+        {
+            context.DrawEllipse(
+                Brushes.Sienna, null,
+                new Point(-r * 0.15, -r * 0.15),
+                r * 0.5, r * 0.3
+            );
+        }
+
+        // Pruhy Jupiteru
+        if (planet.Name == "Jupiter")
+        {
+            Pen stripe = new Pen(Brushes.Peru, r * 0.25);
+
+            context.DrawLine(stripe,
+                new Point(-r * 0.75, -r * 0.45),
+                new Point(r * 0.75, -r * 0.45));
+
+            context.DrawLine(stripe,
+                new Point(-r * 0.85, 0),
+                new Point(r * 0.85, 0));
+
+            context.DrawLine(stripe,
+                new Point(-r * 0.75, r * 0.45),
+                new Point(r * 0.75, r * 0.45));
+        }
+
+        // Prstenec Saturnu
+        if (planet.Name == "Saturn")
+        {
+            context.DrawEllipse(
+                null,
+                new Pen(Brushes.Tan, 2),
+                center,
+                r * 1.6,
+                r * 0.4
+            );
+        }
+
+        // Krátery na měsících
+        if (planet.Type == "moon")
+        {
+            context.DrawEllipse(
+                Brushes.Gray, null,
+                new Point(-r * 0.3, -r * 0.3),
+                r * 0.25, r * 0.25
+            );
+
+            context.DrawEllipse(
+                Brushes.Gray, null,
+                new Point(r * 0.3, r * 0.3),
+                r * 0.2, r * 0.2
+            );
+        }
+
+        // Zvýraznění vybrané planety
+        if (planet == selectedPlanet)
+        {
+            double highlightRadius = r + 2;
+
+            if (planet.Name == "Saturn")
+                highlightRadius = r * 1.6 + 2;
+
+            context.DrawEllipse(
+                null,
+                new Pen(Brushes.White, 1.5),
+                center,
+                highlightRadius,
+                highlightRadius
+            );
+        }
+    }
+    private void DrawAsteroid(DrawingContext context, double r)
+    {
+        StreamGeometry asteroid = new StreamGeometry();
+
+        using (var shape = asteroid.Open())
+        {
+            shape.BeginFigure(new Point(-r * 0.8, -r * 0.6), true);
+
+            shape.LineTo(new Point(r * 0.2, -r));
+            shape.LineTo(new Point(r, -r * 0.2));
+            shape.LineTo(new Point(r * 0.7, r * 0.7));
+            shape.LineTo(new Point(-r * 0.3, r));
+            shape.LineTo(new Point(-r, r * 0.2));
+
+            shape.EndFigure(true);
+        }
+
+        context.DrawGeometry(Brushes.SlateGray, null, asteroid);
     }
 
     // Vykreslení oběžné dráhy planety
