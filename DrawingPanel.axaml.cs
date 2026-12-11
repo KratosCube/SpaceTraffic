@@ -27,6 +27,8 @@ public partial class DrawingPanel : UserControl
 
     // Měřítko pro převod simulovaných souřadnic na souřadnice pro vykreslování
     private double scale = 60;
+    private readonly SolidColorBrush spaceBackground =
+    new SolidColorBrush(Color.FromRgb(8, 13, 22));
     private double daysPerSecond = 1.0;
     private readonly List<Planet> planets;
     public List<Planet> GetPlanets()
@@ -138,8 +140,7 @@ public partial class DrawingPanel : UserControl
 
         // Vykreslení černého pozadí přes celé okno
         var rect = new Rect(Bounds.Size);
-        context.FillRectangle(Brushes.Black, rect);
-
+        context.FillRectangle(spaceBackground, rect);
         // Výpočet největší vzdálenosti tělesa od středu soustavy
         double maxDistance = planets.Max(p => GetMaxOrbitDistance(p));
 
