@@ -4,8 +4,34 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              xmlns:local="clr-namespace:SpaceTraffic"
+			   xmlns:lvc="using:LiveChartsCore.SkiaSharpView.Avalonia"
+
              x:Class="SpaceTraffic.MainView">
-    <Grid>
-		<ContentControl x:Name="DrawingHost"/>
-    </Grid>
+	<Grid ColumnDefinitions="*,300">
+
+		<!-- Vesmírná soustava -->
+		<ContentControl Grid.Column="0"
+						x:Name="DrawingHost"/>
+
+		<!-- Panel s grafem -->
+		<Border Grid.Column="1"
+				Background="#252525"
+				Padding="10">
+
+			<StackPanel Spacing="10">
+
+				<TextBlock x:Name="WarehouseTitle"
+				Text="Vyber planetu"
+				Foreground="White"
+				FontSize="18"/>
+
+				<ContentControl x:Name="ChartHost"
+								Height="300"/>
+
+			</StackPanel>
+
+		</Border>
+
+	</Grid>
+
 </UserControl>

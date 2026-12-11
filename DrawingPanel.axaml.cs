@@ -1,15 +1,4 @@
-﻿using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.Documents;
-using Avalonia.Markup.Xaml;
-using Avalonia.Media;
-using Avalonia.Rendering.SceneGraph;
-using Avalonia.Skia;
-using Avalonia.Threading;
-using SpaceTraffic.Models;
-using SpaceTraffic.Services;
-using SpaceTraffic.Simulations;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -18,6 +7,18 @@ using System.Linq;
 using System.Numerics;
 using System.Timers;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Input;
+using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Rendering.SceneGraph;
+using Avalonia.Skia;
+using Avalonia.Threading;
+using SpaceTraffic.Models;
+using SpaceTraffic.Services;
+using SpaceTraffic.Simulations;
 
 namespace SpaceTraffic;
 
@@ -33,31 +34,44 @@ public partial class DrawingPanel : UserControl
 
     private readonly Simulation simulation;
 
+    // Vybraná planeta nebo měsíc (null = nic není vybráno)
+    private Planet? selectedPlanet;
+
+    // Událost při změně vybrané planety
+    public event Action<Planet?>? SelectedPlanetChanged;
+
+    // Událost po dokončení simulačního dne
+    public event Action<DateTime>? SimulationDayCompleted;
+
+    // Aktuální datum simulace
+    public DateTime CurrentDate => simulation.CurrentDate;
+
     // Seznam obsazených pozic popisků na obrazovce
     private readonly List<Rect> occupiedLabels = new();
 
     // Poslední časový okamžik, kdy byla provedena simulace
     private long lastSimulationTick;
+
     // Interval simulace - 1 sekunda
     private double simulationIntervalMs = 1000.0;
+
     public DrawingPanel(string scenario)
     {
         string path = Path.Combine(AppContext.BaseDirectory, "data", scenario);
         InitializeComponent();
+
+        // Zachytávání kliknutí i v prázdné části vykreslovací plochy
+        Background = Brushes.Transparent;
+        PointerPressed += HandlePlanetClick;
+
         // Timer pro výpočet plynulého pohybu planet a lodí
         m_StartTime = Environment.TickCount;
-        var timer = new DispatcherTimer()
-        {
-            Interval = TimeSpan.FromMilliseconds(16)
-        };
+        var timer = new DispatcherTimer() { Interval = TimeSpan.FromMilliseconds(16) };
         timer.Tick += (_, _) => this.InvalidateVisual();
         timer.Start();
 
         // Timer pro simulaci
-        var simulationTimer = new DispatcherTimer()
-        {
-            Interval = TimeSpan.FromSeconds(1)
-        };
+        var simulationTimer = new DispatcherTimer() { Interval = TimeSpan.FromSeconds(1) };
         SceneLoader loader = new SceneLoader();
         planets = loader.LoadPlanets(path);
         destanations = loader.LoadDestinations(path);
@@ -84,12 +98,11 @@ public partial class DrawingPanel : UserControl
 
             // Provedení simulace pro jeden den
             simulation.SimulateDay();
+
+            SimulationDayCompleted?.Invoke(simulation.CurrentDate);
         };
 
         simulationTimer.Start();
-
-
-
     }
 
 
@@ -117,7 +130,9 @@ public partial class DrawingPanel : UserControl
         double elapsed = (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays + progress;
 
         // Posunutí souřadnicového systému do středu okna
-        using (context.PushTransform(Matrix.CreateTranslation(Bounds.Width * 0.5, Bounds.Height * 0.5)))
+        using (
+            context.PushTransform(Matrix.CreateTranslation(Bounds.Width * 0.5, Bounds.Height * 0.5))
+        )
         {
             // Vykreslení všech vesmírných těles a jejich oběžných drah
             foreach (var planet in planets)
@@ -137,17 +152,54 @@ public partial class DrawingPanel : UserControl
     }
 
 
+    // Výběr planety kliknutím myši
+    private void HandlePlanetClick(object? sender, PointerPressedEventArgs e)
+    {
+        // Výběr provádíme pouze levým tlačítkem myši
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            return;
+
+        // Událost používá levý horní roh
+        Point mousePosition = e.GetPosition(this);
+        double mouseX = mousePosition.X - Bounds.Width * 0.5;
+        double mouseY = mousePosition.Y - Bounds.Height * 0.5;
+
+        // Musíme použít stejný čas jako při vykreslování pohybujících se planet
+        double elapsed =
+            (simulation.CurrentDate - new DateTime(2126, 9, 21)).TotalDays + GetDayProgress();
+
+        // Kliknutí mimo planety zruší předchozí výběr
+        selectedPlanet = null;
+
+        // Od konce: pokud se tělesa překrývají, upřednostníme naposledy vykreslené
+        for (int i = planets.Count - 1; i >= 0; i--)
+        {
+            Planet planet = planets[i];
+            Point position = planet.GetPosition(elapsed);
+
+            double dx = mouseX - position.X * scale;
+            double dy = mouseY - position.Y * scale;
+            double radius = planet.Size * scale * 0.2;
+
+            // Kontrola, zda kliknutí leží uvnitř vykreslovaného kruhu
+            if (dx * dx + dy * dy <= radius * radius)
+            {
+                selectedPlanet = planet;
+                break;
+            }
+        }
+
+        SelectedPlanetChanged?.Invoke(selectedPlanet);
+        InvalidateVisual();
+        e.Handled = true;
+    }
+
     // Metoda pro získání progresu dne jako hodnoty mezi 0 a 1
     private double GetDayProgress()
     {
-        double elapsedMilliseconds =
-            Environment.TickCount64 - lastSimulationTick;
+        double elapsedMilliseconds = Environment.TickCount64 - lastSimulationTick;
 
-        return Math.Clamp(
-            elapsedMilliseconds / simulationIntervalMs,
-            0.0,
-            1.0
-        );
+        return Math.Clamp(elapsedMilliseconds / simulationIntervalMs, 0.0, 1.0);
     }
 
     // Metoda pro získání maximální vzdálenosti planety od středu soustavy
@@ -174,7 +226,6 @@ public partial class DrawingPanel : UserControl
             double x = parentPosition.X * scale;
             double y = parentPosition.Y * scale;
 
-
             using (context.PushTransform(Matrix.CreateTranslation(x, y)))
             {
                 DrawOrbit(context, planet, scale);
@@ -182,10 +233,19 @@ public partial class DrawingPanel : UserControl
         }
 
         // Vykreslení planet a měsíců
-        using (context.PushTransform(Matrix.CreateTranslation(planetPosition.X * scale, planetPosition.Y * scale)))
+        using (
+            context.PushTransform(
+                Matrix.CreateTranslation(planetPosition.X * scale, planetPosition.Y * scale)
+            )
+        )
         {
             DrawBody(context, planet);
-            DrawPlanetLabel(context, planet, planet.Size * scale * 0.2, new Point(planetPosition.X * scale, planetPosition.Y * scale));
+            DrawPlanetLabel(
+                context,
+                planet,
+                planet.Size * scale * 0.2,
+                new Point(planetPosition.X * scale, planetPosition.Y * scale)
+            );
         }
     }
 
@@ -193,29 +253,41 @@ public partial class DrawingPanel : UserControl
     private void DrawBody(DrawingContext context, Planet planet)
     {
         double planetSize = planet.Size * scale * 0.2;
-        context.DrawEllipse(planet.Color, null, new Rect(-planetSize, -planetSize, 2 * planetSize, 2 * planetSize));
+        // Vybrané těleso odlišíme bílým obrysem
+        Pen? outline = planet == selectedPlanet ? new Pen(Brushes.White, 2) : null;
+        context.DrawEllipse(
+            planet.Color,
+            outline,
+            new Rect(-planetSize, -planetSize, 2 * planetSize, 2 * planetSize)
+        );
     }
 
     // Vykreslení oběžné dráhy planety
     private void DrawOrbit(DrawingContext context, Planet planet, double scale)
     {
+        Pen dashedPen = new Pen(Brushes.Gray, 1) { DashStyle = DashStyle.Dash };
 
-        Pen dashedPen = new Pen(Brushes.Gray, 1)
-        {
-            DashStyle = DashStyle.Dash
-        };
-
-        context.DrawEllipse(null, dashedPen,
-            new Rect(-planet.OrbitRadius * scale, -planet.OrbitRadius * scale, 2 * planet.OrbitRadius * scale, 2 * planet.OrbitRadius * scale));
-
+        context.DrawEllipse(
+            null,
+            dashedPen,
+            new Rect(
+                -planet.OrbitRadius * scale,
+                -planet.OrbitRadius * scale,
+                2 * planet.OrbitRadius * scale,
+                2 * planet.OrbitRadius * scale
+            )
+        );
     }
 
-
     // Metoda pro vykreslení lodi
-    private void DrawShip(DrawingContext context, Ship ship, double scale, double elapsed, double progress)
+    private void DrawShip(
+        DrawingContext context,
+        Ship ship,
+        double scale,
+        double elapsed,
+        double progress
+    )
     {
-
-
         Point shipPosition;
 
         // Pokud je loď zakotvená, pohybuje se společně s planetou.
@@ -227,21 +299,25 @@ public partial class DrawingPanel : UserControl
         // Pokud loď letí, použijeme pozici vypočítanou v Simulation.MoveShip().
         else
         {
-
             //interpolovana pozice
             shipPosition = ship.InterpolatePosition(ship, progress);
         }
-        Point shipScreenPosition = new Point(
-            shipPosition.X * scale,
-            shipPosition.Y * scale
-        );
+        Point shipScreenPosition = new Point(shipPosition.X * scale, shipPosition.Y * scale);
 
         // Převod světových souřadnic na souřadnice vykreslování.
-        using (context.PushTransform(Matrix.CreateTranslation(shipPosition.X * scale, shipPosition.Y * scale)))
+        using (
+            context.PushTransform(
+                Matrix.CreateTranslation(shipPosition.X * scale, shipPosition.Y * scale)
+            )
+        )
         {
             double shipSize = 2.5;
 
-            context.DrawEllipse(Brushes.Red, null, new Rect(-shipSize, -shipSize, 2 * shipSize, 2 * shipSize));
+            context.DrawEllipse(
+                Brushes.Red,
+                null,
+                new Rect(-shipSize, -shipSize, 2 * shipSize, 2 * shipSize)
+            );
             DrawShipLabel(context, ship, shipScreenPosition);
         }
     }
@@ -259,7 +335,6 @@ public partial class DrawingPanel : UserControl
             Brushes.White
         );
 
-
         // Určení šipky podle stavu lodi
         string arrow = "";
 
@@ -269,7 +344,6 @@ public partial class DrawingPanel : UserControl
         // Při vykládce šipka dolů
         else if (ship.State == "Unloading" && !ship.JustDocked)
             arrow = "↓";
-
 
         FormattedText? shipState = null;
 
@@ -295,7 +369,6 @@ public partial class DrawingPanel : UserControl
         // Vyhradíme místo také pro šipku
         double arrowWidth = shipState != null ? shipState.Width + spacing : 0;
 
-
         double contentWidth = Math.Max(shipName.Width, barWidth);
 
         double labelWidth = arrowWidth + contentWidth;
@@ -303,7 +376,13 @@ public partial class DrawingPanel : UserControl
 
         // Pozice pro popisky vzhledem ke středu lodi
         // Najdeme první volnou pozici
-        Point? selectedPosition = FindLabelPosition(shipScreenPosition, 2.5, labelWidth, labelHeight, margin);
+        Point? selectedPosition = FindLabelPosition(
+            shipScreenPosition,
+            2.5,
+            labelWidth,
+            labelHeight,
+            margin
+        );
 
         if (selectedPosition == null)
             return;
@@ -319,7 +398,11 @@ public partial class DrawingPanel : UserControl
         occupiedLabels.Add(selectedCandidate);
 
         // Posun celého popisku na vybranou pozici
-        using (context.PushTransform(Matrix.CreateTranslation(selectedPosition.Value.X, selectedPosition.Value.Y)))
+        using (
+            context.PushTransform(
+                Matrix.CreateTranslation(selectedPosition.Value.X, selectedPosition.Value.Y)
+            )
+        )
         {
             // Šipka se nyní přesouvá společně s popiskem
             if (shipState != null)
@@ -338,13 +421,16 @@ public partial class DrawingPanel : UserControl
             double barY = shipName.Height + spacing;
 
             DrawBar(context, contentX, barY, 60, 16, ship.FillRatio(), ship.Load, ship.Capacity);
-
-
         }
     }
 
     // Metoda pro vykreslení popisku planety
-    private void DrawPlanetLabel(DrawingContext context, Planet planet, double radius, Point planetScreenPosition)
+    private void DrawPlanetLabel(
+        DrawingContext context,
+        Planet planet,
+        double radius,
+        Point planetScreenPosition
+    )
     {
         // Pokud planeta produkuje nějaké zboží tak vykresluji i její staty.
         FormattedText planetName = new FormattedText(
@@ -375,24 +461,48 @@ public partial class DrawingPanel : UserControl
         }
 
         // Možné pozice vzhledem ke středu planety
-        Point? selectedPosition = FindLabelPosition(planetScreenPosition, radius, labelWidth, labelHeight, margin);
+        Point? selectedPosition = FindLabelPosition(
+            planetScreenPosition,
+            radius,
+            labelWidth,
+            labelHeight,
+            margin
+        );
 
         if (selectedPosition == null)
             return;
 
-        Rect candidate = new Rect(planetScreenPosition.X + selectedPosition.Value.X, planetScreenPosition.Y + selectedPosition.Value.Y, labelWidth, labelHeight);
+        Rect candidate = new Rect(
+            planetScreenPosition.X + selectedPosition.Value.X,
+            planetScreenPosition.Y + selectedPosition.Value.Y,
+            labelWidth,
+            labelHeight
+        );
 
         occupiedLabels.Add(candidate);
 
         // Posuneme název i ukazatel společně
-        using (context.PushTransform(Matrix.CreateTranslation(selectedPosition.Value.X, selectedPosition.Value.Y)))
+        using (
+            context.PushTransform(
+                Matrix.CreateTranslation(selectedPosition.Value.X, selectedPosition.Value.Y)
+            )
+        )
         {
             // Název a množství ve skladu
             context.DrawText(planetName, new Point(0, 0));
 
             // Ukazatel přímo pod textem
             if (showBar)
-                DrawBar(context, 0, planetName.Height + spacing, barWidth, barHeight, planet.FillRatio(), planet.Warehouse, planet.WarehouseMax);
+                DrawBar(
+                    context,
+                    0,
+                    planetName.Height + spacing,
+                    barWidth,
+                    barHeight,
+                    planet.FillRatio(),
+                    planet.Warehouse,
+                    planet.WarehouseMax
+                );
         }
     }
 
@@ -408,7 +518,12 @@ public partial class DrawingPanel : UserControl
         double bottom = Bounds.Height / 2 - margin;
 
         // Kontrola, zda popisek nepřesahuje okno
-        if (candidate.Left < left || candidate.Right > right || candidate.Top < top || candidate.Bottom > bottom)
+        if (
+            candidate.Left < left
+            || candidate.Right > right
+            || candidate.Top < top
+            || candidate.Bottom > bottom
+        )
         {
             return false;
         }
@@ -426,7 +541,13 @@ public partial class DrawingPanel : UserControl
     }
 
     // Metoda pro nalezení vhodné pozice popisku vzhledem k objektu
-    private Point? FindLabelPosition(Point objectPosition, double radius, double labelWidth, double labelHeight, double margin)
+    private Point? FindLabelPosition(
+        Point objectPosition,
+        double radius,
+        double labelWidth,
+        double labelHeight,
+        double margin
+    )
     {
         for (double extra = 0; extra <= 160; extra += 20)
         {
@@ -441,13 +562,18 @@ public partial class DrawingPanel : UserControl
                 new Point(distance, -distance - labelHeight),
                 new Point(distance, distance),
                 new Point(-distance - labelWidth, -distance - labelHeight),
-                new Point(-distance - labelWidth, distance)
+                new Point(-distance - labelWidth, distance),
             };
 
             // Procházení všech možných pozic a hledání první volné
             foreach (Point position in positions)
             {
-                Rect candidate = new Rect(objectPosition.X + position.X, objectPosition.Y + position.Y, labelWidth, labelHeight);
+                Rect candidate = new Rect(
+                    objectPosition.X + position.X,
+                    objectPosition.Y + position.Y,
+                    labelWidth,
+                    labelHeight
+                );
 
                 if (IsLabelPositionFree(candidate))
                     return position;
@@ -458,22 +584,25 @@ public partial class DrawingPanel : UserControl
     }
 
     // Metoda pro vykreslení baru s aktuálním a maximálním množstvím
-    private void DrawBar(DrawingContext context, double x, double y, double width, double height, double fillRatio, int currentValue, int maxValue)
+    private void DrawBar(
+        DrawingContext context,
+        double x,
+        double y,
+        double width,
+        double height,
+        double fillRatio,
+        int currentValue,
+        int maxValue
+    )
     {
         fillRatio = Math.Clamp(fillRatio, 0.0, 1.0);
 
         Rect backgroundRect = new Rect(x, y, width, height);
 
-        Rect filledRect = new Rect(
-            x,
-            y,
-            width * fillRatio,
-            height
-        );
+        Rect filledRect = new Rect(x, y, width * fillRatio, height);
 
         context.FillRectangle(Brushes.AliceBlue, backgroundRect);
         context.FillRectangle(Brushes.Green, filledRect);
-
 
         // TEXT: Aktuální náklad
         FormattedText current = new FormattedText(
@@ -498,11 +627,8 @@ public partial class DrawingPanel : UserControl
         context.DrawText(current, new Point(x + 2, y));
 
         // Maximum vpravo
-        context.DrawText(maxCapacity, new Point(x + width - maxCapacity.Width - 2, y)
-        );
-
+        context.DrawText(maxCapacity, new Point(x + width - maxCapacity.Width - 2, y));
     }
-
 
     //Vykreslení data simulovaného dne
     private void DrawDate(DrawingContext context)
