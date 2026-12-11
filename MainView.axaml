@@ -22,6 +22,69 @@
 
 				<StackPanel Spacing="12">
 
+
+					<StackPanel Spacing="6">
+
+						<TextBlock Text="Heatmapa dopravy (M)"
+								   FontSize="14"/>
+
+						<StackPanel x:Name="HeatMapLegend"
+									IsVisible="False"
+									Spacing="4">
+
+							<TextBlock Text="Počet průletů"
+									   FontSize="12"/>
+
+							<Grid ColumnDefinitions="*,*,*,*,*">
+
+								<StackPanel Grid.Column="0" Margin="2">
+									<Border Background="Black"
+											Height="14"
+											BorderBrush="Gray"
+											BorderThickness="1"/>
+									<TextBlock Text="0"
+											   FontSize="11"
+											   HorizontalAlignment="Center"/>
+								</StackPanel>
+
+								<StackPanel Grid.Column="1" Margin="2">
+									<Border Background="#241F46"
+											Height="14"/>
+									<TextBlock Text="1–4"
+											   FontSize="11"
+											   HorizontalAlignment="Center"/>
+								</StackPanel>
+
+								<StackPanel Grid.Column="2" Margin="2">
+									<Border Background="#004040"
+											Height="14"/>
+									<TextBlock Text="5–14"
+											   FontSize="11"
+											   HorizontalAlignment="Center"/>
+								</StackPanel>
+
+								<StackPanel Grid.Column="3" Margin="2">
+									<Border Background="#5C4306"
+											Height="14"/>
+									<TextBlock Text="15–29"
+											   FontSize="11"
+											   HorizontalAlignment="Center"/>
+								</StackPanel>
+
+								<StackPanel Grid.Column="4" Margin="2">
+									<Border Background="#591111"
+											Height="14"/>
+									<TextBlock Text="30+"
+											   FontSize="11"
+											   HorizontalAlignment="Center"/>
+								</StackPanel>
+
+							</Grid>
+
+						</StackPanel>
+
+					</StackPanel>
+					
 					<!-- Graf planety a zakotvené lodě -->
 					<StackPanel x:Name="PlanetDetails"
                                 Spacing="8">
