@@ -15,6 +15,7 @@ namespace SpaceTraffic.Simulations
         private readonly List<Ship> ships;
         private readonly List<Destination> destinations;
         public DateTime CurrentDate { get; private set; } = new DateTime(2126, 9, 21);
+        private double daysAccumulated = 0.0;
 
         public Simulation(
             List<Planet> planets,
@@ -77,6 +78,18 @@ namespace SpaceTraffic.Simulations
             
             
         }
+        // Metoda pro simulaci všech zbývajících dní najednou
+        public void Update(double daysElapsed)
+        {
+            daysAccumulated += daysElapsed;
+
+            while (daysAccumulated >= 1.0)
+            {
+                SimulateDay();
+                daysAccumulated -= 1.0;
+            }
+        }
+
 
         // Metoda pro naložení nákladu na loď
         private void LoadShip(Ship ship)
