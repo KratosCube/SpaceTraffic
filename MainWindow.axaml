@@ -9,7 +9,7 @@
         MinWidth="800"
         MinHeight="600"
         x:Class="SpaceTraffic.MainWindow"
-        Title="&lt;Osobni cislo &gt;  - Semestrální práce KIV/UPG 2026/2027">
+        Title="&lt;A25B0077P, A25B0496P&gt; - Semestrální práce KIV/UPG 2026/2027">
   <Grid>
 	  <ContentControl x:Name="ViewHost"/>
   </Grid>
